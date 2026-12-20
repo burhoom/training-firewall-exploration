@@ -1,0 +1,40 @@
+# APG (Automatic Problem Generator) variables - one random value per sandbox.
+# See https://docs.platform.cyberrange.cz/user-guide-advanced/sandboxes/apg-variables/
+# Each name is referenced by "answer_variable_name" in training.json and planted
+# (root-only) on the hidden checker host by provisioning. Never self-generated.
+
+flag_task1a:   # Task 1.A - hello kernel module loaded
+  type: password
+  length: 16
+
+flag_task1b:   # Task 1.B - Netfilter LKM blocks ping + telnet to the VM
+  type: password
+  length: 16
+
+flag_task2a:   # Task 2.A - protecting the router
+  type: password
+  length: 16
+
+flag_task2b:   # Task 2.B - protecting the internal network (ICMP)
+  type: password
+  length: 16
+
+flag_task2c:   # Task 2.C - protecting internal servers (stateless)
+  type: password
+  length: 16
+
+flag_task3b:   # Task 3.B - stateful firewall (conntrack)
+  type: password
+  length: 16
+
+flag_task4:    # Task 4 - limiting network traffic
+  type: password
+  length: 16
+
+flag_task5a:   # Task 5 - load balancing, nth (round-robin) mode
+  type: password
+  length: 16
+
+flag_task5b:   # Task 5 - load balancing, random mode
+  type: password
+  length: 16

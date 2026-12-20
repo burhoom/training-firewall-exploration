@@ -1,0 +1,179 @@
+---
+# seed-vm = the "VM" of the SEED lab (SEED Ubuntu 20.04 image). The student has
+# sudo here. It runs the official Labsetup containers:
+#   hostA-10.9.0.5, seed-router (10.9.0.11 / 192.168.60.11),
+#   host1-192.168.60.5, host2-192.168.60.6, host3-192.168.60.7
+# On the docker network 10.9.0.0/24 the VM itself is 10.9.0.1.
+
+# Third-party repos in the SEED image may be stale; a partial failure of
+# "apt-get update" must not abort the sandbox build.
+- name: Refresh apt package lists (tolerate broken third-party repos)
+  command: apt-get update
+  changed_when: false
+  failed_when: false
+
+- name: Install lab packages (telnet server for Task 1.B, build tools, dig)
+  apt:
+    name:
+      - openbsd-inetd
+      - telnetd
+      - telnet
+      - build-essential
+      - dnsutils
+    state: present
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Make sure the telnet server (inetd) of the VM is running
+  service:
+    name: openbsd-inetd
+    state: started
+    enabled: yes
+
+# ----------------------------------------------------------------- LKM support
+- name: Check whether kernel headers for the running kernel are present
+  stat:
+    path: "/lib/modules/{{ ansible_kernel }}/build"
+  register: seed_kbuild
+
+- name: Try to install kernel headers for the running kernel
+  apt:
+    name: "linux-headers-{{ ansible_kernel }}"
+    state: present
+  when: not seed_kbuild.stat.exists
+  failed_when: false
+
+- name: Re-check kernel headers
+  stat:
+    path: "/lib/modules/{{ ansible_kernel }}/build"
+  register: seed_kbuild_after
+
+- name: Warn if kernel headers are still missing (Task 1 cannot be compiled)
+  debug:
+    msg: >-
+      WARNING: /lib/modules/{{ ansible_kernel }}/build is missing and
+      linux-headers-{{ ansible_kernel }} could not be installed. Task 1 (LKM)
+      will not compile on this image.
+  when: not seed_kbuild_after.stat.exists
+
+# ------------------------------------------------------------- docker / compose
+- name: Check that docker and docker-compose exist in the image
+  command: "{{ item }}"
+  loop:
+    - docker --version
+    - docker-compose --version
+  changed_when: false
+
+- name: Let the student use docker without sudo
+  user:
+    name: user
+    groups: docker
+    append: yes
+
+- name: Add the SEED docker aliases to the student's .bashrc
+  blockinfile:
+    path: /home/user/.bashrc
+    create: yes
+    owner: user
+    group: user
+    marker: "# {mark} SEED LAB ALIASES"
+    block: |
+      alias dcbuild='docker-compose build'
+      alias dcup='docker-compose up'
+      alias dcdown='docker-compose down'
+      alias dockps='docker ps --format "{{ '{{' }}.ID{{ '}}' }} {{ '{{' }}.Names{{ '}}' }}"'
+      docksh() { docker exec -it "$1" /bin/bash; }
+
+# --------------------------------------------------------------- Labsetup
+- name: Copy the official Labsetup to the student's home
+  copy:
+    src: Labsetup/
+    dest: /home/user/Labsetup/
+    owner: user
+    group: user
+    mode: u=rwX,g=rX,o=rX
+
+- name: Build the lab images (seed-router image)
+  command: docker-compose build
+  args:
+    chdir: /home/user/Labsetup
+  changed_when: true
+
+- name: Start the lab containers
+  command: docker-compose up -d
+  args:
+    chdir: /home/user/Labsetup
+  changed_when: true
+
+- name: Check that all lab containers are running
+  shell: |
+    sleep 5
+    rc=0
+    for c in hostA-10.9.0.5 host1-192.168.60.5 host2-192.168.60.6 host3-192.168.60.7 seed-router; do
+      if [ "$(docker inspect -f '{{ '{{' }}.State.Running{{ '}}' }}' "$c" 2>/dev/null)" != "true" ]; then
+        echo "=== $c is NOT running"; docker logs --tail 30 "$c" 2>&1; rc=1
+      fi
+    done
+    exit $rc
+  changed_when: false
+
+- name: Bring the lab containers back up after a reboot
+  copy:
+    dest: /etc/systemd/system/seed-labsetup.service
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=SEED Firewall lab containers (docker-compose up -d)
+      After=docker.service network-online.target
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      WorkingDirectory=/home/user/Labsetup
+      ExecStart=/usr/bin/env docker-compose up -d
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable the lab containers unit
+  systemd:
+    name: seed-labsetup
+    enabled: yes
+    daemon_reload: yes
+
+# ------------------------------------------- checker account (used by checker)
+- name: Create the account used by the hidden checker
+  user:
+    name: labcheck
+    shell: /bin/bash
+    password: '*'
+    create_home: yes
+
+- name: Allow the checker account to run root commands without a password
+  copy:
+    dest: /etc/sudoers.d/labcheck
+    content: "labcheck ALL=(ALL) NOPASSWD: ALL\n"
+    owner: root
+    group: root
+    mode: '0440'
+    validate: 'visudo -cf %s'
+
+# --------------------------------------- baseline facts read by the checker role
+- name: Record the VM's iptables INPUT/OUTPUT rules before the lab starts
+  shell: iptables -S INPUT; iptables -S OUTPUT
+  register: seed_ipt_baseline
+  changed_when: false
+
+- name: Record the out-of-tree kernel modules loaded before the lab starts
+  shell: awk '$NF ~ /^\(.*O.*\)$/ {print $1}' /proc/modules
+  register: seed_oot_baseline
+  changed_when: false
+
+- name: Publish the baseline facts for the checker
+  set_fact:
+    fw_baseline_ipt: "{{ seed_ipt_baseline.stdout_lines }}"
+    fw_baseline_oot: "{{ seed_oot_baseline.stdout_lines }}"
+...

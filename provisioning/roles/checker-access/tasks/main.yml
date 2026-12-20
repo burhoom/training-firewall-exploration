@@ -1,0 +1,9 @@
+---
+# Lets the hidden checker log in to the SEED VM as "labcheck".
+- name: Authorize the checker key for labcheck
+  authorized_key:
+    user: labcheck
+    key: "{{ hostvars['checker']['checker_pubkey'] }}"
+    key_options: "no-port-forwarding,no-X11-forwarding,no-agent-forwarding"
+    state: present
+...

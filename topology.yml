@@ -1,0 +1,67 @@
+name: training-firewall-exploration
+
+# ---------------------------------------------------------------------------
+#  SEED Labs - Firewall Exploration Lab (Ubuntu 20.04, container version)
+#  as a CyberRangeCZ CTF.
+#
+#  seed-vm   SEED Ubuntu 20.04 VM = the "VM" of the SEED lab (10.9.0.1 on the
+#            docker network). Runs the official Labsetup docker-compose:
+#              hostA 10.9.0.5 | router 10.9.0.11 / 192.168.60.11
+#              host1-3 192.168.60.5-7
+#            The ONLY machine students log into (user / Password123, sudo).
+#  checker   Hidden grading server (Debian 12). Holds the flags, tests the
+#            student's work over SSH + docker exec. No student account.
+# ---------------------------------------------------------------------------
+
+hosts:
+  - name: seed-vm
+    base_box:
+      image: seed
+      mgmt_user: ubuntu
+    flavor: m1.medium
+
+  - name: checker
+    base_box:
+      image: debian-12-x86_64
+      mgmt_user: debian
+    flavor: m1.small
+
+routers:
+  - name: router
+    base_box:
+      image: debian-12-x86_64
+      mgmt_user: debian
+    flavor: m1.small
+
+wan:
+  name: internet-connection
+  cidr: 100.100.100.0/24
+
+networks:
+  # Must not overlap the lab's docker networks (10.9.0.0/24, 192.168.60.0/24).
+  - name: lab-net
+    cidr: 10.1.26.0/24
+    accessible_by_user: True
+
+  - name: checker-net
+    cidr: 10.1.27.0/24
+    accessible_by_user: False
+
+net_mappings:
+  - host: seed-vm
+    network: lab-net
+    ip: 10.1.26.23
+
+  - host: checker
+    network: checker-net
+    ip: 10.1.27.10
+
+router_mappings:
+  - router: router
+    network: lab-net
+    ip: 10.1.26.1
+  - router: router
+    network: checker-net
+    ip: 10.1.27.1
+
+groups: []

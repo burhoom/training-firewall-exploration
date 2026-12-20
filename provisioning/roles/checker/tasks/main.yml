@@ -1,0 +1,87 @@
+---
+# checker = hidden grading server (Debian 12). No student account.
+# Holds the flags (root only) and serves the checker menu on TCP 7777.
+
+- name: Install required packages
+  apt:
+    name:
+      - python3
+      - openssh-client
+    state: present
+    update_cache: yes
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Create the checker directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  loop:
+    - /opt/checker
+    - /opt/checker/flags
+
+- name: Install the checker service script
+  copy:
+    src: checker.py
+    dest: /opt/checker/checker.py
+    owner: root
+    group: root
+    mode: '0700'
+
+# Flags come from the APG variables (variables.yml) - never self-generated.
+- name: Plant the flags (root only)
+  copy:
+    dest: "/opt/checker/flags/{{ item.key }}"
+    content: "{{ item.value }}\n"
+    owner: root
+    group: root
+    mode: '0600'
+  loop: "{{ checker_flags | dict2items }}"
+  no_log: true
+
+- name: Generate the checker SSH key pair
+  command: ssh-keygen -q -t ed25519 -N "" -C "lab-checker" -f /opt/checker/id_ed25519
+  args:
+    creates: /opt/checker/id_ed25519
+
+- name: Read the checker public key
+  slurp:
+    src: /opt/checker/id_ed25519.pub
+  register: checker_pub
+
+- name: Publish the checker public key for the checker-access role
+  set_fact:
+    checker_pubkey: "{{ checker_pub.content | b64decode | trim }}"
+
+- name: Store the SEED VM baseline (iptables rules, out-of-tree modules)
+  copy:
+    dest: /opt/checker/baseline.json
+    content: "{{ {'ipt': hostvars['seed-vm']['fw_baseline_ipt'] | default([]), 'oot': hostvars['seed-vm']['fw_baseline_oot'] | default([])} | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Install the checker systemd unit
+  copy:
+    src: lab-checker.service
+    dest: /etc/systemd/system/lab-checker.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Start the checker
+  systemd:
+    name: lab-checker
+    state: restarted
+    enabled: yes
+    daemon_reload: yes
+
+- name: Wait until the checker listens on TCP 7777
+  wait_for:
+    port: 7777
+    host: 127.0.0.1
+    timeout: 30
+...

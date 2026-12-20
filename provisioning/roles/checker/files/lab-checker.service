@@ -1,0 +1,12 @@
+[Unit]
+Description=Firewall Exploration Lab - checker (TCP 7777)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/checker/checker.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

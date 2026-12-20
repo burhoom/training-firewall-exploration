@@ -1,0 +1,16 @@
+This training is based on:
+
+  SEED Labs - Firewall Exploration Lab (Ubuntu 20.04)
+  Copyright (c) 2006 - 2021 by Wenliang Du
+  Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+  International License (CC BY-NC-SA 4.0).
+  https://seedsecuritylabs.org
+
+The files in provisioning/roles/seedvm/files/Labsetup/ are the original, unmodified
+lab setup files. Task descriptions in training.json are adapted from the lab handout.
+The CyberRangeCZ packaging (topology, provisioning, checker, flags, hints) is a
+derivative work and is shared under the same licence (CC BY-NC-SA 4.0):
+non-commercial use only, keep this notice, share adaptations alike.
+
+Platform templates followed: https://github.com/cyberrangecz (library-junior-hacker,
+library-secret-laboratory, library-demo-training).

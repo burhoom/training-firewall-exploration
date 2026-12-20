@@ -1,0 +1,365 @@
+{
+  "title": "Firewall Exploration Lab (SEED Labs)",
+  "description": "CTF version of the SEED Labs Firewall Exploration Lab (Ubuntu 20.04): a Netfilter packet filter as a Linux kernel module, stateless iptables rules protecting a router and an internal network, connection tracking and stateful firewalls, rate limiting and load balancing. Per-student flags checked live by a hidden grading server.",
+  "prerequisites": [
+    "Basic knowledge of the Linux command line",
+    "Basic TCP/IP networking (IP addresses, ports, TCP, UDP, ICMP)",
+    "Basic C programming (for the kernel-module task)",
+    "Basic Docker usage (docker ps / docker exec)"
+  ],
+  "outcomes": [
+    "Write and load a Linux kernel module and hook it into Netfilter",
+    "Explain when each Netfilter hook is invoked",
+    "Protect a host, a router and an internal network with stateless iptables rules",
+    "Explain connection tracking and build a stateful firewall",
+    "Use iptables for rate limiting and load balancing"
+  ],
+  "state": "UNRELEASED",
+  "show_stepper_bar": true,
+  "levels": [
+    {
+      "title": "Introduction",
+      "level_type": "INFO_LEVEL",
+      "order": 0,
+      "estimated_duration": 5,
+      "minimal_possible_solve_time": null,
+      "content": "# Firewall Exploration Lab\n\nThis exercise is the **SEED Labs \"Firewall Exploration Lab\"** (Ubuntu 20.04 version), turned into a\ncapture-the-flag game. You will\n\n* write a packet filter as a **Linux kernel module** hooked into **Netfilter**;\n* protect a router and an internal network with **iptables** (stateless rules);\n* use **connection tracking** to build a **stateful** firewall;\n* **limit** traffic and **load-balance** UDP servers with iptables.\n\nEach graded task gives you a **flag** (a random 16-character string, different for every student). Hints cost\npoints; showing the solution costs all points of the level.\n\n### Your sandbox\n\nYou log in to one machine, the **SEED VM** (`user` / `Password123`, sudo). It runs the lab's containers,\nexactly as in the SEED handout (`~/Labsetup/docker-compose.yml`):\n\n```\n       10.9.0.0/24 (outside)                       192.168.60.0/24 (internal)\n  [hostA 10.9.0.5]---+                       +---[host1 192.168.60.5]\n                     |                       +---[host2 192.168.60.6]\n  [the VM 10.9.0.1]--+--[router 10.9.0.11 | 192.168.60.11]--+---[host3 192.168.60.7]\n```\n\n| Container | Name (`dockps`) | Address |\n|---|---|---|\n| hostA (outside host) | `hostA-10.9.0.5` | 10.9.0.5 |\n| router | `seed-router` | 10.9.0.11 / 192.168.60.11 |\n| host1 / host2 / host3 (internal) | `host1-192.168.60.5` ... | 192.168.60.5 / .6 / .7 |\n| the VM itself | - | 10.9.0.1 |\n\nA hidden **checker** machine grades your work: `nc checker 7777` (from the VM).\n\n*Based on SEED Labs - Firewall Exploration Lab, Copyright (c) 2006-2021 Wenliang Du, licensed under CC BY-NC-SA 4.0.*\n"
+    },
+    {
+      "title": "Get Access",
+      "level_type": "ACCESS_LEVEL",
+      "order": 1,
+      "estimated_duration": 5,
+      "minimal_possible_solve_time": null,
+      "passkey": "start",
+      "cloud_content": "### Connect to the SEED VM\n\n1. In the topology on the right, right-click **seed-vm** and choose **Open GUI** (desktop) or **Open terminal**.\n2. Log in as **`user`**, password **`Password123`** (this account has `sudo` and can use `docker`).\n3. Check that the lab containers are running:\n\n```\ndockps                      # alias for: docker ps --format \"{{.ID}} {{.Names}}\"\n```\n\nYou should see `hostA-10.9.0.5`, `seed-router`, `host1-192.168.60.5`, `host2-192.168.60.6`, `host3-192.168.60.7`.\nIf not: `cd ~/Labsetup && dcup -d`.\n\n4. Get a shell in a container with `docksh <id or name>`, e.g. `docksh seed-router` (exit with `exit`).\n   Inside the containers a telnet server runs; account **`seed`**, password **`dees`**.\n\nWhen you are connected, submit **`start`**.\n",
+      "local_content": "This sandbox has not been tested for use with a local sandbox."
+    },
+    {
+      "title": "Task 1.A: A simple kernel module",
+      "level_type": "TRAINING_LEVEL",
+      "order": 2,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task1a",
+      "content": "## Task 1.A - Implement a simple kernel module\n\nA **Loadable Kernel Module (LKM)** adds code to the running kernel without rebuilding or rebooting it.\nContainers share the VM's kernel, so in Task 1 **everything is done on the VM, not in containers**.\n\n```\ncd ~/Labsetup/Files/kernel_module\nmake                        # builds hello.ko\nsudo insmod hello.ko        # load it\nlsmod | grep hello          # list it\nsudo dmesg | tail -3        # \"Hello World!\"\nmodinfo hello.ko\n```\n\nTry `sudo rmmod hello` and `dmesg` too (for your report), then **load the module again** and keep it loaded\nwhile you ask the checker.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`1a`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n",
+      "solution": "```\ncd ~/Labsetup/Files/kernel_module\nmake\nsudo insmod hello.ko\nnc checker 7777        # choose 1a\n```\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "The module does not compile",
+          "content": "Run `make` inside `~/Labsetup/Files/kernel_module` (the Makefile uses `/lib/modules/$(uname -r)/build`). If that directory is missing, the kernel headers are not installed - tell your instructor.",
+          "hint_penalty": 2,
+          "order": 0
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 5,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 1.B: A simple firewall using Netfilter",
+      "level_type": "TRAINING_LEVEL",
+      "order": 3,
+      "estimated_duration": 50,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task1b",
+      "content": "## Task 1.B - Implement a simple firewall using Netfilter\n\n**Netfilter** provides hooks in the kernel's packet path (`NF_INET_PRE_ROUTING`, `NF_INET_LOCAL_IN`,\n`NF_INET_FORWARD`, `NF_INET_LOCAL_OUT`, `NF_INET_POST_ROUTING`). A kernel module can register functions on these\nhooks; each function sees every packet and returns `NF_ACCEPT` or `NF_DROP`.\n\nThe sample filter is `~/Labsetup/Files/packet_filter/seedFilter.c` (`make`, `make ins`, `make rm`).\nDo the three items of the handout:\n\n1. Compile the sample, load it and show that it blocks `dig @8.8.8.8 www.example.com` (UDP to 8.8.8.8:53).\n   *(If the sandbox has no Internet access, the query fails either way - look at `sudo dmesg` instead.)*\n2. Hook `printInfo` to **all five** Netfilter hooks and use your experiments to explain when each one is invoked.\n3. **Graded:** add **two different hook functions, registered on the same Netfilter hook**, so that\n   * other computers **cannot ping** the VM (10.9.0.1), and\n   * other computers **cannot telnet** into the VM (10.9.0.1, TCP 23).\n\nTest from hostA (`docksh hostA-10.9.0.5`): `ping 10.9.0.1` and `telnet 10.9.0.1`.\n\n**Rules for the checker:** your module must be loaded, the VM's own `iptables` INPUT/OUTPUT chains must be empty\n(the module must do the work), the VM's telnet server must keep running, and SSH to the VM must still work.\n\n> **Kernel API (Ubuntu 20.04):** `nf_register_net_hook(&init_net, &hook)` / `nf_unregister_net_hook(&init_net, &hook)`.\n> **Unregister every hook in `removeFilter()`** - a hook left behind after `rmmod` crashes the kernel.\n> Save your files often: a bug in kernel code can freeze the VM.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`1b`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n\nWhen you have the flag, unload the module (`sudo rmmod seedFilter`) before moving on.\n",
+      "solution": "Edit `~/Labsetup/Files/packet_filter/seedFilter.c` as below (two new functions `blockICMP` and\n`blockTelnet`, both registered on `NF_INET_LOCAL_IN`), then:\n\n```\ncd ~/Labsetup/Files/packet_filter\nmake && make ins\ndocksh hostA-10.9.0.5      # then: ping 10.9.0.1 ; telnet 10.9.0.1   -> both blocked\nnc checker 7777            # choose 1b\n```\n\n```c\n/*\n * seedFilter.c - REFERENCE SOLUTION for Task 1.B, item 3 (instructors only).\n *\n * Starts from the official Labsetup/Files/packet_filter/seedFilter.c and adds\n * two hook functions registered on the SAME hook (NF_INET_LOCAL_IN):\n *   blockICMP   - other computers cannot ping the VM (10.9.0.1)\n *   blockTelnet - other computers cannot telnet into the VM (10.9.0.1)\n * printInfo and blockUDP from the sample code are kept.\n */\n#include <linux/kernel.h>\n#include <linux/module.h>\n#include <linux/netfilter.h>\n#include <linux/netfilter_ipv4.h>\n#include <linux/ip.h>\n#include <linux/tcp.h>\n#include <linux/udp.h>\n#include <linux/icmp.h>\n#include <linux/if_ether.h>\n#include <linux/inet.h>\n\nstatic struct nf_hook_ops hook1, hook2, hook3, hook4;\n\n#define VM_IP \"10.9.0.1\"\n\nunsigned int blockUDP(void *priv, struct sk_buff *skb,\n                      const struct nf_hook_state *state)\n{\n   struct iphdr *iph;\n   struct udphdr *udph;\n   u16  port   = 53;\n   char ip[16] = \"8.8.8.8\";\n   u32  ip_addr;\n\n   if (!skb) return NF_ACCEPT;\n   iph = ip_hdr(skb);\n   in4_pton(ip, -1, (u8 *)&ip_addr, '\\0', NULL);\n   if (iph->protocol == IPPROTO_UDP) {\n       udph = udp_hdr(skb);\n       if (iph->daddr == ip_addr && ntohs(udph->dest) == port) {\n            printk(KERN_WARNING \"*** Dropping %pI4 (UDP), port %d\\n\", &(iph->daddr), port);\n            return NF_DROP;\n       }\n   }\n   return NF_ACCEPT;\n}\n\nunsigned int printInfo(void *priv, struct sk_buff *skb,\n                       const struct nf_hook_state *state)\n{\n   struct iphdr *iph;\n   char *hook;\n   char *protocol;\n\n   switch (state->hook) {\n     case NF_INET_LOCAL_IN:     hook = \"LOCAL_IN\";     break;\n     case NF_INET_LOCAL_OUT:    hook = \"LOCAL_OUT\";    break;\n     case NF_INET_PRE_ROUTING:  hook = \"PRE_ROUTING\";  break;\n     case NF_INET_POST_ROUTING: hook = \"POST_ROUTING\"; break;\n     case NF_INET_FORWARD:      hook = \"FORWARD\";      break;\n     default:                   hook = \"IMPOSSIBLE\";   break;\n   }\n   printk(KERN_INFO \"*** %s\\n\", hook);\n   iph = ip_hdr(skb);\n   switch (iph->protocol) {\n     case IPPROTO_UDP:  protocol = \"UDP\";   break;\n     case IPPROTO_TCP:  protocol = \"TCP\";   break;\n     case IPPROTO_ICMP: protocol = \"ICMP\";  break;\n     default:           protocol = \"OTHER\"; break;\n   }\n   printk(KERN_INFO \"    %pI4  --> %pI4 (%s)\\n\", &(iph->saddr), &(iph->daddr), protocol);\n   return NF_ACCEPT;\n}\n\n/* NEW: drop ICMP echo-requests addressed to the VM */\nunsigned int blockICMP(void *priv, struct sk_buff *skb,\n                       const struct nf_hook_state *state)\n{\n   struct iphdr *iph;\n   struct icmphdr *icmph;\n   u32 vm_ip;\n\n   if (!skb) return NF_ACCEPT;\n   iph = ip_hdr(skb);\n   in4_pton(VM_IP, -1, (u8 *)&vm_ip, '\\0', NULL);\n   if (iph->protocol == IPPROTO_ICMP && iph->daddr == vm_ip) {\n       icmph = (struct icmphdr *)((u8 *)iph + iph->ihl * 4);\n       if (icmph->type == ICMP_ECHO) {\n           printk(KERN_WARNING \"*** Dropping ping from %pI4 to %pI4\\n\", &(iph->saddr), &(iph->daddr));\n           return NF_DROP;\n       }\n   }\n   return NF_ACCEPT;\n}\n\n/* NEW: drop TCP packets to port 23 (telnet) of the VM */\nunsigned int blockTelnet(void *priv, struct sk_buff *skb,\n                         const struct nf_hook_state *state)\n{\n   struct iphdr *iph;\n   struct tcphdr *tcph;\n   u32 vm_ip;\n\n   if (!skb) return NF_ACCEPT;\n   iph = ip_hdr(skb);\n   in4_pton(VM_IP, -1, (u8 *)&vm_ip, '\\0', NULL);\n   if (iph->protocol == IPPROTO_TCP && iph->daddr == vm_ip) {\n       tcph = (struct tcphdr *)((u8 *)iph + iph->ihl * 4);\n       if (ntohs(tcph->dest) == 23) {\n           printk(KERN_WARNING \"*** Dropping telnet from %pI4 to %pI4\\n\", &(iph->saddr), &(iph->daddr));\n           return NF_DROP;\n       }\n   }\n   return NF_ACCEPT;\n}\n\nint registerFilter(void)\n{\n   printk(KERN_INFO \"Registering filters.\\n\");\n\n   hook1.hook = printInfo;\n   hook1.hooknum = NF_INET_LOCAL_OUT;\n   hook1.pf = PF_INET;\n   hook1.priority = NF_IP_PRI_FIRST;\n   nf_register_net_hook(&init_net, &hook1);\n\n   hook2.hook = blockUDP;\n   hook2.hooknum = NF_INET_POST_ROUTING;\n   hook2.pf = PF_INET;\n   hook2.priority = NF_IP_PRI_FIRST;\n   nf_register_net_hook(&init_net, &hook2);\n\n   /* Two different functions on the SAME hook (LOCAL_IN: packets for this host) */\n   hook3.hook = blockICMP;\n   hook3.hooknum = NF_INET_LOCAL_IN;\n   hook3.pf = PF_INET;\n   hook3.priority = NF_IP_PRI_FIRST;\n   nf_register_net_hook(&init_net, &hook3);\n\n   hook4.hook = blockTelnet;\n   hook4.hooknum = NF_INET_LOCAL_IN;\n   hook4.pf = PF_INET;\n   hook4.priority = NF_IP_PRI_FIRST;\n   nf_register_net_hook(&init_net, &hook4);\n\n   return 0;\n}\n\nvoid removeFilter(void)\n{\n   printk(KERN_INFO \"The filters are being removed.\\n\");\n   nf_unregister_net_hook(&init_net, &hook1);\n   nf_unregister_net_hook(&init_net, &hook2);\n   nf_unregister_net_hook(&init_net, &hook3);   /* never forget to unregister */\n   nf_unregister_net_hook(&init_net, &hook4);\n}\n\nmodule_init(registerFilter);\nmodule_exit(removeFilter);\n\nMODULE_LICENSE(\"GPL\");\n```\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Which hook?",
+          "content": "Packets **addressed to the VM itself** pass `NF_INET_PRE_ROUTING` and then `NF_INET_LOCAL_IN`. `NF_INET_LOCAL_IN` only sees packets delivered to this host, so it is the natural choice. Register both new functions on it (two `nf_hook_ops` structures with the same `hooknum`).",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Recognising ping and telnet",
+          "content": "Ping: `iph->protocol == IPPROTO_ICMP` and the ICMP header's `type == ICMP_ECHO` (8). Telnet: `iph->protocol == IPPROTO_TCP` and `ntohs(tcph->dest) == 23`. Compare `iph->daddr` with 10.9.0.1 converted by `in4_pton()` as in `blockUDP`. Include `<linux/icmp.h>`.",
+          "hint_penalty": 5,
+          "order": 1
+        },
+        {
+          "title": "Getting the ICMP/TCP header",
+          "content": "At `LOCAL_IN` you can compute the transport header from the IP header:\n\n```c\nstruct icmphdr *icmph = (struct icmphdr *)((u8 *)iph + iph->ihl * 4);\nstruct tcphdr  *tcph  = (struct tcphdr  *)((u8 *)iph + iph->ihl * 4);\n```",
+          "hint_penalty": 6,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 20,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 2.A: Protecting the router",
+      "level_type": "TRAINING_LEVEL",
+      "order": 4,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task2a",
+      "content": "## Task 2.A - Protecting the router\n\nFrom now on we use the built-in firewall, **iptables**, **inside the router container**\n(`docksh seed-router`). Remember the structure: `iptables -t <table> -<operation> <chain> <rule> -j <target>`.\n\nOn the router, run:\n\n```\niptables -A INPUT  -p icmp --icmp-type echo-request -j ACCEPT\niptables -A OUTPUT -p icmp --icmp-type echo-reply   -j ACCEPT\niptables -P OUTPUT DROP     # default policy for OUTPUT\niptables -P INPUT  DROP     # default policy for INPUT\n```\n\nFrom hostA (10.9.0.5): (1) can you **ping** the router? (2) can you **telnet** into it (`seed` / `dees`)?\nExplain the purpose of each rule in your report.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`2a`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n\n**Cleanup** before the next task (on the router):\n\n```\niptables -F ; iptables -P OUTPUT ACCEPT ; iptables -P INPUT ACCEPT\n```\n",
+      "solution": "On the router (`docksh seed-router`):\n```\niptables -A INPUT  -p icmp --icmp-type echo-request -j ACCEPT\niptables -A OUTPUT -p icmp --icmp-type echo-reply   -j ACCEPT\niptables -P OUTPUT DROP\niptables -P INPUT  DROP\n```\nPing works (echo-request in, echo-reply out are accepted); telnet fails (TCP is dropped by the policies).\nThen `nc checker 7777` -> `2a`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Where do I type the commands?",
+          "content": "Inside the **router container**, not on the VM: `dockps` to find it, then `docksh seed-router`. You are root there, no `sudo` needed.",
+          "hint_penalty": 2,
+          "order": 0
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 8,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 2.B: Protecting the internal network",
+      "level_type": "TRAINING_LEVEL",
+      "order": 5,
+      "estimated_duration": 20,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task2b",
+      "content": "## Task 2.B - Protecting the internal network\n\nNow protect the internal network **192.168.60.0/24** with rules on the router's **FORWARD** chain. FORWARD is\nbi-directional: to tell the directions apart use the interfaces (`-i`/`-o`, see `ip addr` on the router) or the\nsource/destination addresses (`-s`/`-d`).\n\nEnforce these restrictions on ICMP:\n\n1. Outside hosts **cannot ping** internal hosts.\n2. Outside hosts **can ping the router**.\n3. Internal hosts **can ping** outside hosts.\n4. **All other packets** between the internal and external networks are **blocked**.\n\n`iptables -p icmp -h` lists the ICMP match options. Example: `iptables -A FORWARD -p icmp --icmp-type echo-request -j DROP`.\nDo **not** use connection tracking here. Test from hostA and from host1.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`2b`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n\nClean the router's table afterwards (`iptables -F ; iptables -P FORWARD ACCEPT`) or restart it (`docker restart seed-router`).\n",
+      "solution": "On the router (after cleaning Task 2.A):\n```\niptables -A FORWARD -p icmp --icmp-type echo-request -s 192.168.60.0/24 -j ACCEPT\niptables -A FORWARD -p icmp --icmp-type echo-reply   -d 192.168.60.0/24 -j ACCEPT\niptables -P FORWARD DROP\n```\nINPUT/OUTPUT stay ACCEPT, so hostA can ping the router. Echo-requests from outside to inside are not accepted\nand fall to the DROP policy, as does all other traffic. Then `nc checker 7777` -> `2b`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Which packets must pass?",
+          "content": "Only two kinds of packets may cross the router: echo-requests going **out** of 192.168.60.0/24 and echo-replies coming **back in**. Accept those two, and make everything else hit a `DROP` default policy on FORWARD (`iptables -P FORWARD DROP`).",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "The outside cannot ping the router any more",
+          "content": "Pinging the router itself uses INPUT/OUTPUT, not FORWARD. Did you clean the Task 2.A rules (`iptables -F ; iptables -P INPUT ACCEPT ; iptables -P OUTPUT ACCEPT`)?",
+          "hint_penalty": 3,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 12,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 2.C: Protecting internal servers",
+      "level_type": "TRAINING_LEVEL",
+      "order": 6,
+      "estimated_duration": 25,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task2c",
+      "content": "## Task 2.C - Protecting internal servers\n\nProtect the **TCP servers** of the internal network (192.168.60.0/24). On the router:\n\n1. All internal hosts run telnet (port 23). Outside hosts can only access the telnet server on\n   **192.168.60.5**, not on the other internal hosts.\n2. Outside hosts **cannot access other internal servers**.\n3. Internal hosts **can access all internal servers**.\n4. Internal hosts **cannot access external servers**.\n5. **Connection tracking is not allowed** in this task.\n\n`iptables -p tcp -h` lists the TCP options. Example: `iptables -A FORWARD -i eth0 -p tcp --sport 5000 -j ACCEPT`.\n(The checker starts a temporary test server on 192.168.60.5:9090 to test items 2 and 3.)\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`2c`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n\nClean the router's table afterwards.\n",
+      "solution": "On the router (after cleaning):\n```\niptables -A FORWARD -d 192.168.60.5 -p tcp --dport 23 -j ACCEPT\niptables -A FORWARD -s 192.168.60.5 -p tcp --sport 23 -j ACCEPT\niptables -P FORWARD DROP\n```\nItem 3 needs no rule: traffic between internal hosts never crosses the router. Item 4: an internal client's\nSYN has a random source port, so it matches no ACCEPT rule and is dropped. Then `nc checker 7777` -> `2c`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Stateless means both directions",
+          "content": "Without connection tracking, the router judges every packet alone. A telnet session to 192.168.60.5 needs two rules: packets **to** 192.168.60.5 port 23 (`--dport 23`) and the replies **from** 192.168.60.5 port 23 (`--sport 23`).",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "What about item 3?",
+          "content": "Do internal hosts talking to each other even go through the router? (They are on the same LAN.)",
+          "hint_penalty": 3,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 15,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 3.A: Connection tracking",
+      "level_type": "TRAINING_LEVEL",
+      "order": 7,
+      "estimated_duration": 15,
+      "minimal_possible_solve_time": null,
+      "answer": "432000",
+      "answer_variable_name": null,
+      "content": "## Task 3.A - Experiment with connection tracking\n\nTo build **stateful** firewalls the kernel tracks connections (**conntrack**). On the router, list the\ntracked connections with `conntrack -L` while you run these experiments (see the handout for the exact commands):\n\n* **ICMP:** from hostA `ping 192.168.60.5`.\n* **UDP:** on host1 `nc -lu 9090`, from hostA `nc -u 192.168.60.5 9090`, type something.\n* **TCP:** on host1 `nc -l 9090`, from hostA `nc 192.168.60.5 9090`, type something.\n\nFor each one, describe the entry and **how long the state is kept** (the number shown in `conntrack -L`\ncounts down). The defaults are in `sysctl -a | grep nf_conntrack_.*timeout` on the router.\n\n**Question:** what is the default timeout, **in seconds**, of an **ESTABLISHED TCP** connection entry?\nAnswer with the number only.\n",
+      "solution": "```\n# on the router\nconntrack -L\nsysctl net.netfilter.nf_conntrack_tcp_timeout_established\n```\nICMP and (unanswered) UDP entries live about 30 s; an established TCP entry lives 432000 s (5 days).\n\nThe answer is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Where to read the value",
+          "content": "Right after you type in the TCP `nc` session, `conntrack -L` shows the TCP entry in state ESTABLISHED with its remaining lifetime in seconds - very close to the default. `sysctl net.netfilter.nf_conntrack_tcp_timeout_established` gives it exactly.",
+          "hint_penalty": 2,
+          "order": 0
+        }
+      ],
+      "incorrect_answer_limit": 5,
+      "attachments": [],
+      "max_score": 5,
+      "variant_answers": false,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 3.B: A stateful firewall",
+      "level_type": "TRAINING_LEVEL",
+      "order": 8,
+      "estimated_duration": 25,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task3b",
+      "content": "## Task 3.B - Setting up a stateful firewall\n\nRewrite the rules of **Task 2.C** using **connection tracking**, and this time **also allow internal hosts to\nvisit any external server**:\n\n* outside -> telnet on 192.168.60.5 only; outside cannot reach other internal servers;\n* internal hosts reach all internal servers;\n* **internal hosts can reach external servers** (new);\n* the FORWARD default policy is **DROP**.\n\nBuilding blocks from the handout:\n\n```\niptables -A FORWARD -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\niptables -A FORWARD -p tcp -i eth0 --dport 8080 --syn -m conntrack --ctstate NEW -j ACCEPT\niptables -P FORWARD DROP\n```\n\nIn your report, compare this with how you would do it **without** connection tracking (advantages and drawbacks).\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`3b`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n\nClean the router's table afterwards.\n",
+      "solution": "On the router (after cleaning):\n```\niptables -A FORWARD -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\niptables -A FORWARD -p tcp -d 192.168.60.5 --dport 23 --syn -m conntrack --ctstate NEW -j ACCEPT\niptables -A FORWARD -p tcp -s 192.168.60.0/24 --syn -m conntrack --ctstate NEW -j ACCEPT\niptables -P FORWARD DROP\n```\nThen `nc checker 7777` -> `3b`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "How many rules?",
+          "content": "Three ACCEPT rules are enough: one for packets of already **established** connections (both directions), one for **new** connections from outside to 192.168.60.5:23, and one for **new** connections started by internal hosts. Everything else hits `-P FORWARD DROP`.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Matching 'started by an internal host'",
+          "content": "Use the source network instead of an interface name: `iptables -A FORWARD -p tcp -s 192.168.60.0/24 --syn -m conntrack --ctstate NEW -j ACCEPT`.",
+          "hint_penalty": 5,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 15,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 4: Limiting network traffic",
+      "level_type": "TRAINING_LEVEL",
+      "order": 9,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task4",
+      "content": "## Task 4 - Limiting network traffic\n\nThe **limit** module matches packets up to a given rate (`iptables -m limit -h`). On the router:\n\n```\niptables -A FORWARD -s 10.9.0.5 -m limit --limit 10/minute --limit-burst 5 -j ACCEPT\niptables -A FORWARD -s 10.9.0.5 -j DROP\n```\n\nThen `ping 192.168.60.5` from hostA and observe. Do the experiment **with and without the second rule**: is the\nsecond rule needed? Why? (Answer in your report.)\n\nStart from a clean router (`iptables -F ; iptables -P FORWARD ACCEPT`). For the check, **both rules** must be in place.\nThe checker sends 20 fast pings and expects only the burst plus the allowed rate to get through.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`4`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n",
+      "solution": "On the router (clean table, FORWARD policy ACCEPT):\n```\niptables -A FORWARD -s 10.9.0.5 -m limit --limit 10/minute --limit-burst 5 -j ACCEPT\niptables -A FORWARD -s 10.9.0.5 -j DROP\n```\nWithout the second rule nothing is limited: packets over the limit simply do not match the first rule and are\naccepted by the default ACCEPT policy. Then `nc checker 7777` -> `4`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "All 20 pings get through",
+          "content": "A packet that exceeds the limit does **not** match the limit rule - it continues to the next rules and finally the chain's default policy. What is the FORWARD policy?",
+          "hint_penalty": 4,
+          "order": 0
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 8,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 5: Load balancing (nth mode)",
+      "level_type": "TRAINING_LEVEL",
+      "order": 10,
+      "estimated_duration": 15,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task5a",
+      "content": "## Task 5 - Load balancing (nth / round-robin mode)\n\niptables can also **load-balance**. Three UDP servers run in the internal network; packets sent to the\n**router's** port 8080 (10.9.0.11:8080) must be spread equally over 192.168.60.5, .6 and .7, using **DNAT** in the\n`nat` table's PREROUTING chain and the **statistic** module (`iptables -m statistic -h`).\n\nStart the servers (one per internal host) and send packets from hostA:\n\n```\nnc -luk 8080                                 # on host1, host2, host3\necho hello | nc -u 10.9.0.11 8080            # on hostA, then Ctrl-C; repeat\n```\n\nThe handout's first rule (every 3rd packet -> 192.168.60.5):\n\n```\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode nth --every 3 --packet 0 \\\n         -j DNAT --to-destination 192.168.60.5:8080\n```\n\nAdd rules so that **all three hosts receive the same number of packets**, using **nth mode**.\n\n**Before checking:** stop your `nc -luk 8080` servers (the checker starts its own), and make sure the router's\nFORWARD chain lets the traffic through (clean table). The checker sends 30 datagrams and expects 10 / 10 / 10.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`5a`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n",
+      "solution": "On the router:\n```\niptables -t nat -F PREROUTING\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode nth --every 3 --packet 0 -j DNAT --to-destination 192.168.60.5:8080\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode nth --every 2 --packet 0 -j DNAT --to-destination 192.168.60.6:8080\niptables -t nat -A PREROUTING -p udp --dport 8080 -j DNAT --to-destination 192.168.60.7:8080\n```\nRule 1 takes 1 of 3 packets; rule 2 only sees the remaining 2 of 3 and takes 1 of them; rule 3 takes the rest.\nThen `nc checker 7777` -> `5a`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Why is '--every 3' three times wrong?",
+          "content": "Each rule has **its own counter** and only counts the packets that **reach** it. The second rule never sees the packets taken by the first one.",
+          "hint_penalty": 3,
+          "order": 0
+        },
+        {
+          "title": "The idea",
+          "content": "First rule: 1 out of 3 packets. Second rule: 1 out of the 2 that remain (`--every 2`). Third rule: everything that is left (no statistic match needed).",
+          "hint_penalty": 3,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 6,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 5: Load balancing (random mode)",
+      "level_type": "TRAINING_LEVEL",
+      "order": 11,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task5b",
+      "content": "## Task 5 - Load balancing (random mode)\n\nNow do the same with the **random** mode:\n\n```\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode random --probability P \\\n         -j DNAT --to-destination 192.168.60.5:8080\n```\n\nChoose the probabilities so that each internal server gets **roughly the same** amount of traffic. Explain your\nchoice in the report.\n\n**Before checking:** remove your nth rules (`iptables -t nat -F PREROUTING`) and stop your own `nc` servers.\nThe checker sends 60 datagrams and expects about 20 on each server.\n\n### Get the flag\nOn the VM, run **`nc checker 7777`** and choose **`5b`**. The checker inspects your setup and runs live tests\nbetween the containers; if every check passes it prints your flag.\n",
+      "solution": "On the router:\n```\niptables -t nat -F PREROUTING\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode random --probability 0.3333 -j DNAT --to-destination 192.168.60.5:8080\niptables -t nat -A PREROUTING -p udp --dport 8080 -m statistic --mode random --probability 0.5    -j DNAT --to-destination 192.168.60.6:8080\niptables -t nat -A PREROUTING -p udp --dport 8080 -j DNAT --to-destination 192.168.60.7:8080\n```\n1/3 go to .5; of the remaining 2/3, half (1/3 of the total) go to .6; the last 1/3 go to .7.\nThen `nc checker 7777` -> `5b`.\n\nThe flag is: ${ANSWER}\n",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Probabilities are conditional",
+          "content": "The second rule only sees the packets the first one did not take. If the first rule takes 1/3, what fraction of the **remaining** 2/3 must the second rule take so that it also gets 1/3 of the total?",
+          "hint_penalty": 4,
+          "order": 0
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 6,
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Epilogue",
+      "level_type": "INFO_LEVEL",
+      "order": 12,
+      "estimated_duration": 5,
+      "minimal_possible_solve_time": null,
+      "content": "# Well done!\n\nYou built a packet filter inside the kernel with Netfilter, protected a router and an internal network with\nstateless iptables rules, used connection tracking for a stateful firewall, and applied iptables to rate\nlimiting and load balancing.\n\n**Key takeaways**\n\n* `iptables` chains are Netfilter hooks: INPUT = `LOCAL_IN`, OUTPUT = `LOCAL_OUT`, FORWARD = `FORWARD`, nat\n  PREROUTING/POSTROUTING = `PRE_ROUTING`/`POST_ROUTING`.\n* Stateless rules must allow both directions explicitly; stateful rules (`--ctstate ESTABLISHED,RELATED`) are\n  shorter and safer.\n* A non-matching packet continues down the chain to the default policy - the reason the second rule of Task 4 is needed.\n* Each `statistic` rule only sees what earlier rules left over.\n\n### Lab report\n\nAs required by the SEED handout, submit a detailed report with screenshots, your rules and code with\n**explanations**, and your answers to the observation questions (Task 1.B hooks, Task 2.A, Task 3.A timeouts,\nTask 3.B comparison, Task 4 second rule, Task 5 probabilities).\n"
+    }
+  ],
+  "estimated_duration": 205,
+  "variant_sandboxes": true
+}

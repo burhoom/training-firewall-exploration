@@ -1,0 +1,64 @@
+---
+# Firewall Exploration Lab (SEED Labs, Ubuntu 20.04) - CyberRangeCZ provisioning.
+#
+# Play order matters:
+#   1. seed-vm: student account, Labsetup, containers, baseline facts
+#   2. checker: SSH key, flags, grading service (reads seed-vm facts)
+#   3. checker-access: authorize the checker key on seed-vm
+#   4. logging
+
+- name: Common configuration of all hosts
+  hosts: hosts
+  become: yes
+  roles:
+    - role: common
+
+- name: Configure the SEED VM (student machine, runs the lab containers)
+  hosts: seed-vm
+  become: yes
+  roles:
+    - role: user-access
+      user_access_username: user
+      user_access_password: Password123
+      user_access_sudo: True
+    - role: chrony
+    - role: seedvm
+
+- name: Configure the hidden checker (flags + grading service)
+  hosts: checker
+  become: yes
+  roles:
+    - role: checker
+      checker_flags:
+        task1a: "{{ flag_task1a }}"
+        task1b: "{{ flag_task1b }}"
+        task2a: "{{ flag_task2a }}"
+        task2b: "{{ flag_task2b }}"
+        task2c: "{{ flag_task2c }}"
+        task3b: "{{ flag_task3b }}"
+        task4: "{{ flag_task4 }}"
+        task5a: "{{ flag_task5a }}"
+        task5b: "{{ flag_task5b }}"
+
+- name: Authorize the checker key on the SEED VM
+  hosts: seed-vm
+  become: yes
+  roles:
+    - role: checker-access
+
+- name: Set up command logging
+  hosts:
+    - routers
+    - hosts
+  become: yes
+  vars:
+    sandbox_name: firewall-exploration-local
+    central_syslog_ip: 78.128.251.179
+  roles:
+    - role: sandbox-logging
+      slf_destination_port: '{% if hostvars["man"] is defined -%} 514 {%- else -%} 515 {%- endif %}'
+      slf_destination: '{% if hostvars["man"] is defined -%} {{ hostvars["man"].ansible_host }} {%- else -%} {{ central_syslog_ip }} {%- endif %}'
+      slf_sandbox_id: "{{ global_sandbox_id | default(student_id) | default(0) }}"
+      slf_sandbox_name: '{{ global_sandbox_name | default(sandbox_name) }}'
+      slf_pool_id: '{{ global_pool_id | default(None) }}'
+...
