@@ -39,5 +39,5 @@ Observation-only items of the handout (1.B items 1-2, 2.A questions, 3.A ICMP/UD
 The checker was run end-to-end against a network-namespace replica of the Labsetup topology with the
 reference solutions (every task PASS) and with typical mistakes (e.g. `--every 3` three times in Task 5,
 missing DROP rule in Task 4, conntrack in 2.C - all FAIL as intended). The kernel modules (hello.c,
-seedFilter.c, solutions/seedFilter_task1b.c) compile cleanly against Ubuntu 20.04 5.4 kernel headers.
+seedFilter.c, solutions/seedFilter_task1b.c) compile cleanly against Ubuntu 20.04 kernel headers 5.4 and 5.15.0-139 (the kernel of the deployed `seed` image).
 Not testable outside the platform: the Ansible run itself, APG, Docker Hub pulls on the cloud.

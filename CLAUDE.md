@@ -18,3 +18,9 @@ Same conventions as the buffer-overflow lab (see platform docs https://docs.plat
 * Container names are fixed by docker-compose.yml: hostA-10.9.0.5, seed-router,
   host1-192.168.60.5, host2-192.168.60.6, host3-192.168.60.7. checker.py depends on them.
 * Regenerate nothing by hand in training.json: edit levels carefully, keep 100 points total.
+* GOTCHA (seen on the real platform): containers on the docker bridge could not resolve DNS
+  (`Temporary failure resolving 'archive.ubuntu.com'`) while the VM could. Never rely on
+  `docker-compose build`: the role builds `seed-router-image` itself with `docker build --network host`
+  (retries, then falls back to tagging the base image), preloads the netfilter modules on the VM,
+  and `docker-compose up -d` reuses the image.
+* The deployed `seed` image runs kernel 5.15.0-139 (HWE); the LKM code is tested against 5.4 and 5.15 headers.

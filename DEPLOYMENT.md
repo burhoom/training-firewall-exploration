@@ -51,6 +51,7 @@ training level accepts.
 
 | Symptom | Fix |
 |---|---|
+| `Temporary failure resolving 'archive.ubuntu.com'` while building the router | Docker's bridge network has no working DNS in this cloud. Fixed: the router image is now built with `--network host` (the VM's own DNS), with retries and a fallback to the base image. |
 | Build fails at "Check that all lab containers are running" | The task prints `docker logs` of the failing container; usually a Docker Hub pull problem. |
 | Checker: "checker can reach the SEED VM over SSH" FAIL | Student blocked tcp/22 on the VM or broke the `labcheck` account; restore or rebuild the sandbox. |
 | Checker: containers not running | On the VM: `cd ~/Labsetup && dcup -d` (also started at boot by `seed-labsetup.service`). |

@@ -93,11 +93,88 @@
     group: user
     mode: u=rwX,g=rX,o=rX
 
-- name: Build the lab images (seed-router image)
-  command: docker-compose build
+# Containers on the default docker bridge cannot resolve DNS in some clouds
+# ("Temporary failure resolving 'archive.ubuntu.com'"), while the VM itself can.
+# So the router image is built with the HOST network (the VM's own DNS), under
+# the exact name docker-compose.yml expects (image: seed-router-image).
+# "docker-compose up -d" then reuses it and never runs a build of its own.
+- name: Pull the SEED container image
+  command: docker pull handsonsecurity/seed-ubuntu:large
+  register: seed_pull
+  retries: 3
+  delay: 20
+  until: seed_pull.rc == 0
+  changed_when: "'Downloaded newer image' in seed_pull.stdout"
+
+- name: Build the router image with the VM's network (seed-router-image)
+  shell: |
+    for attempt in 1 2 3; do
+      if docker build --network host -t seed-router-image router/; then
+        echo "BUILD_OK"; exit 0
+      fi
+      echo "router build attempt $attempt failed, retrying in 20 s" >&2
+      sleep 20
+    done
+    # Last resort: the router only adds 'kmod' (modprobe/lsmod) to the base image.
+    # The netfilter modules the lab needs are preloaded on the VM (task below),
+    # so the base image works for every task. Tag it so docker-compose finds it.
+    docker tag handsonsecurity/seed-ubuntu:large seed-router-image
+    echo "FALLBACK_BASE_IMAGE"
   args:
     chdir: /home/user/Labsetup
+    executable: /bin/bash
+  register: seed_router_build
   changed_when: true
+
+- name: Warn if the router image had to fall back to the base image
+  debug:
+    msg: >-
+      WARNING: apt-get inside the router build failed 3 times; seed-router-image
+      is the plain seed-ubuntu:large image (no kmod). The lab still works because
+      the netfilter modules are preloaded on the VM.
+  when: "'FALLBACK_BASE_IMAGE' in seed_router_build.stdout"
+
+# Containers share the VM's kernel and cannot always load kernel modules
+# themselves, so load every netfilter module the lab uses on the VM, now and at boot.
+- name: Preload the netfilter modules used by the lab
+  modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ seed_nf_modules }}"
+  failed_when: false
+  vars:
+    seed_nf_modules:
+      - ip_tables
+      - iptable_filter
+      - iptable_nat
+      - nf_nat
+      - nf_conntrack
+      - xt_conntrack
+      - xt_state
+      - xt_limit
+      - xt_statistic
+      - xt_tcpudp
+      - xt_multiport
+
+- name: Load the netfilter modules at boot too
+  copy:
+    dest: /etc/modules-load.d/seed-firewall-lab.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Firewall Exploration Lab - netfilter modules used inside the containers
+      ip_tables
+      iptable_filter
+      iptable_nat
+      nf_nat
+      nf_conntrack
+      xt_conntrack
+      xt_state
+      xt_limit
+      xt_statistic
+      xt_tcpudp
+      xt_multiport
 
 - name: Start the lab containers
   command: docker-compose up -d
